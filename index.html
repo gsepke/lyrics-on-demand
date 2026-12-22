@@ -113,6 +113,22 @@
       border-radius: 6px;
     }
 
+    fieldset.radio-group {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.75rem;
+      margin: 0.75rem 0 1rem;
+      background-color: var(--surface);
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    fieldset.radio-group legend {
+      font-weight: 700;
+      padding: 0 0.35rem;
+    }
+
     .toggle-item {
       display: flex;
       align-items: center;
@@ -121,7 +137,8 @@
       cursor: pointer;
     }
 
-    .toggle-item input[type="checkbox"] {
+    .toggle-item input[type="checkbox"],
+    .toggle-item input[type="radio"] {
       width: 1.25rem;
       height: 1.25rem;
       cursor: pointer;
@@ -237,6 +254,8 @@
             accept=".md,.txt,text/markdown,text/plain"
           >
         </label>
+
+        <button type="button" id="librarySettingsBtn">Settings</button>
       </div>
 
       <ul id="songList" class="song-list" aria-label="Available songs"></ul>
@@ -269,6 +288,8 @@
       <nav aria-label="Prompt view navigation">
         <button type="button" id="promptBackToViewerBtn">Back to Song Viewer</button>
         <button type="button" id="promptBackToListBtn">Back to Song List</button>
+        <button type="button" id="promptStructureBtn">Structure</button>
+        <button type="button" id="promptSettingsBtn">Settings</button>
       </nav>
 
       <h2 id="promptHeading">Song Title - Prompt</h2>
@@ -293,18 +314,6 @@
           <button type="button" id="stopBtn" disabled>Stop</button>
         </div>
 
-        <div class="toggle-group">
-          <label class="toggle-item" for="includeNotesToggle">
-            <input type="checkbox" id="includeNotesToggle" role="switch" checked>
-            <span>Include progression notes</span>
-          </label>
-
-          <label class="toggle-item" for="announceLinesToggle">
-            <input type="checkbox" id="announceLinesToggle" checked>
-            <span>Announce new lines to screen reader</span>
-          </label>
-        </div>
-
         <div class="controls-bar" aria-label="Manual line controls">
           <button type="button" id="prevLineBtn">Previous Line</button>
           <button type="button" id="nextLineBtn">Next Line</button>
@@ -315,6 +324,55 @@
       <div class="field-group">
         <label for="promptFullLyrics" class="field-label">Full Lyrics</label>
         <textarea id="promptFullLyrics" class="lyrics-box" readonly></textarea>
+      </div>
+    </section>
+
+    <!-- 4. STRUCTURE VIEW -->
+    <section id="structureView" aria-labelledby="structureHeading" hidden>
+      <nav aria-label="Structure view navigation">
+        <button type="button" id="structureBackBtn">Back to Prompt</button>
+      </nav>
+
+      <h2 id="structureHeading">Structure</h2>
+
+      <div class="field-group">
+        <label for="structureLyrics" class="field-label">Markdown Structure Lines</label>
+        <textarea id="structureLyrics" class="lyrics-box" readonly></textarea>
+      </div>
+    </section>
+
+    <!-- 5. SETTINGS VIEW -->
+    <section id="settingsView" aria-labelledby="settingsHeading" hidden>
+      <nav aria-label="Settings navigation">
+        <button type="button" id="settingsBackBtn">Back</button>
+      </nav>
+
+      <h2 id="settingsHeading">Settings</h2>
+
+      <fieldset class="radio-group">
+        <legend>Progression Tags</legend>
+
+        <label class="toggle-item" for="tagModeOff">
+          <input type="radio" id="tagModeOff" name="progressionTagMode" value="off">
+          <span>Off</span>
+        </label>
+
+        <label class="toggle-item" for="tagModeAll">
+          <input type="radio" id="tagModeAll" name="progressionTagMode" value="all" checked>
+          <span>All Lines</span>
+        </label>
+
+        <label class="toggle-item" for="tagModeFirst">
+          <input type="radio" id="tagModeFirst" name="progressionTagMode" value="first">
+          <span>First Line of Progression</span>
+        </label>
+      </fieldset>
+
+      <div class="toggle-group">
+        <label class="toggle-item" for="announceLinesToggle">
+          <input type="checkbox" id="announceLinesToggle" checked>
+          <span>Announce new lines to screen reader</span>
+        </label>
       </div>
     </section>
   </main>
@@ -360,15 +418,19 @@ Watch the steady river start to flow`
       let isEditingLyrics = false;
       let recognition = null;
       let lastMatchedIndex = -1;
+      let previousViewBeforeSettings = "library";
 
       // DOM Elements
       const liveAnnouncer = document.getElementById("liveAnnouncer");
       const libraryView = document.getElementById("libraryView");
       const viewerView = document.getElementById("viewerView");
       const promptView = document.getElementById("promptView");
+      const structureView = document.getElementById("structureView");
+      const settingsView = document.getElementById("settingsView");
 
       const openFolderInput = document.getElementById("openFolderInput");
       const addSongInput = document.getElementById("addSongInput");
+      const librarySettingsBtn = document.getElementById("librarySettingsBtn");
       const songListEl = document.getElementById("songList");
 
       const viewerBackToListBtn = document.getElementById("viewerBackToListBtn");
@@ -380,15 +442,24 @@ Watch the steady river start to flow`
 
       const promptBackToViewerBtn = document.getElementById("promptBackToViewerBtn");
       const promptBackToListBtn = document.getElementById("promptBackToListBtn");
+      const promptStructureBtn = document.getElementById("promptStructureBtn");
+      const promptSettingsBtn = document.getElementById("promptSettingsBtn");
       const promptHeading = document.getElementById("promptHeading");
       const promptStatus = document.getElementById("promptStatus");
       const currentLineBox = document.getElementById("currentLineBox");
       const heardBox = document.getElementById("heardBox");
       const promptFullLyrics = document.getElementById("promptFullLyrics");
 
+      const structureBackBtn = document.getElementById("structureBackBtn");
+      const structureHeading = document.getElementById("structureHeading");
+      const structureLyrics = document.getElementById("structureLyrics");
+
+      const settingsBackBtn = document.getElementById("settingsBackBtn");
+      const settingsHeading = document.getElementById("settingsHeading");
+
       const startBtn = document.getElementById("startBtn");
       const stopBtn = document.getElementById("stopBtn");
-      const includeNotesToggle = document.getElementById("includeNotesToggle");
+      const tagModeRadios = document.querySelectorAll('input[name="progressionTagMode"]');
       const announceLinesToggle = document.getElementById("announceLinesToggle");
       const prevLineBtn = document.getElementById("prevLineBtn");
       const nextLineBtn = document.getElementById("nextLineBtn");
@@ -406,29 +477,38 @@ Watch the steady river start to flow`
         promptStatus.classList.toggle("error-banner", isError);
       }
 
+      function getProgressionTagMode() {
+        const checked = document.querySelector('input[name="progressionTagMode"]:checked');
+        return checked ? checked.value : "off";
+      }
+
       // Markdown & Plain Text Parser
       function parseSongContent(fileName, rawContent) {
         const lines = rawContent.split(/\r?\n/);
         let title = fileName.replace(/\.(md|txt)$/i, "");
         const metadata = [];
         const promptQueue = [];
-        let currentProgression = "";
+        let currentTag = "";
+        let isFirstLineInTag = true;
 
         for (const rawLine of lines) {
           const trimmed = rawLine.trim();
           if (!trimmed) continue;
 
           if (trimmed.startsWith("### ")) {
-            currentProgression = trimmed.slice(4).trim();
+            currentTag = trimmed.slice(4).trim();
+            isFirstLineInTag = true;
           } else if (trimmed.startsWith("## ")) {
             metadata.push(trimmed.slice(3).trim());
           } else if (trimmed.startsWith("# ")) {
             title = trimmed.slice(2).trim();
           } else {
             promptQueue.push({
-              progression: currentProgression,
-              lyric: trimmed
+              tag: currentTag,
+              lyric: trimmed,
+              isFirstInProgression: isFirstLineInTag
             });
+            isFirstLineInTag = false;
           }
         }
 
@@ -443,8 +523,16 @@ Watch the steady river start to flow`
 
       function formatPromptLine(entry) {
         if (!entry) return "";
-        if (includeNotesToggle.checked && entry.progression) {
-          return `${entry.progression} - ${entry.lyric}`;
+        const mode = getProgressionTagMode();
+
+        if (!entry.tag || mode === "off") {
+          return entry.lyric;
+        }
+        if (mode === "all") {
+          return `${entry.tag} - ${entry.lyric}`;
+        }
+        if (mode === "first") {
+          return entry.isFirstInProgression ? `${entry.tag} - ${entry.lyric}` : entry.lyric;
         }
         return entry.lyric;
       }
@@ -457,7 +545,7 @@ Watch the steady river start to flow`
           .trim();
       }
 
-      // Fuzzy match first 4 words of the lyric line (never the progression note prefix)
+      // Fuzzy match first 4 words of the lyric line (never the progression tag prefix)
       function isFuzzyMatch(transcript, targetLyric) {
         const cleanTranscript = normalizeText(transcript);
         const cleanTarget = normalizeText(targetLyric);
@@ -491,6 +579,34 @@ Watch the steady river start to flow`
         libraryView.hidden = view !== "library";
         viewerView.hidden = view !== "viewer";
         promptView.hidden = view !== "prompt";
+        structureView.hidden = view !== "structure";
+        settingsView.hidden = view !== "settings";
+      }
+
+      function openStructureView() {
+        const song = songs[activeSongIndex];
+        if (!song) return;
+
+        const nonEmptyLines = song.rawContent
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean);
+
+        structureHeading.textContent = `${song.title} - Structure`;
+        structureLyrics.value = nonEmptyLines.join("\n");
+
+        showView("structure");
+        structureHeading.setAttribute("tabindex", "-1");
+        structureHeading.focus();
+      }
+
+      function openSettingsView(fromView) {
+        previousViewBeforeSettings = fromView;
+        settingsBackBtn.textContent = fromView === "prompt" ? "Back to Prompt" : "Back to Song List";
+
+        showView("settings");
+        settingsHeading.setAttribute("tabindex", "-1");
+        settingsHeading.focus();
       }
 
       function renderSongList() {
@@ -507,7 +623,7 @@ Watch the steady river start to flow`
       }
 
       function openSongViewer(index) {
-        stopMonitoring();
+        stopMonitoring(true);
         activeSongIndex = index;
         const song = songs[index];
 
@@ -529,6 +645,9 @@ Watch the steady river start to flow`
         const song = songs[activeSongIndex];
         if (!song || song.promptQueue.length === 0) {
           currentLineBox.value = "No lyric lines found.";
+          prevLineBtn.disabled = true;
+          nextLineBtn.disabled = true;
+          resetLineBtn.disabled = true;
           return;
         }
 
@@ -542,6 +661,7 @@ Watch the steady river start to flow`
 
         prevLineBtn.disabled = currentLineIndex === 0;
         nextLineBtn.disabled = currentLineIndex >= song.promptQueue.length - 1;
+        resetLineBtn.disabled = false;
 
         if (shouldAnnounce && announceLinesToggle.checked) {
           announce(formatted);
@@ -603,7 +723,6 @@ Watch the steady river start to flow`
             const activeSong = songs[activeSongIndex];
             if (!activeSong || currentLineIndex >= activeSong.promptQueue.length) return;
 
-            // Avoid double-advancing on the exact same line index rapidly
             if (lastMatchedIndex === currentLineIndex) return;
 
             const currentEntry = activeSong.promptQueue[currentLineIndex];
@@ -692,6 +811,25 @@ Watch the steady river start to flow`
       openFolderInput.addEventListener("change", (e) => handleFiles(e.target.files));
       addSongInput.addEventListener("change", (e) => handleFiles(e.target.files));
 
+      librarySettingsBtn.addEventListener("click", () => openSettingsView("library"));
+      promptStructureBtn.addEventListener("click", openStructureView);
+      promptSettingsBtn.addEventListener("click", () => openSettingsView("prompt"));
+
+      structureBackBtn.addEventListener("click", () => {
+        showView("prompt");
+        promptHeading.setAttribute("tabindex", "-1");
+        promptHeading.focus();
+      });
+
+      settingsBackBtn.addEventListener("click", () => {
+        showView(previousViewBeforeSettings);
+        const heading = previousViewBeforeSettings === "prompt"
+          ? promptHeading
+          : document.getElementById("libraryHeading");
+        heading.setAttribute("tabindex", "-1");
+        heading.focus();
+      });
+
       viewerBackToListBtn.addEventListener("click", () => {
         showView("library");
       });
@@ -735,10 +873,17 @@ Watch the steady river start to flow`
       startBtn.addEventListener("click", startMonitoring);
       stopBtn.addEventListener("click", () => stopMonitoring(false));
 
-      // Immediately update Current Line when progression notes switch changes
-      includeNotesToggle.addEventListener("change", () => {
-        updateCurrentLineDisplay(false);
-        announce(includeNotesToggle.checked ? "Progression notes shown." : "Progression notes hidden.");
+      // Immediately update Current Line when progression tag mode changes
+      tagModeRadios.forEach((radio) => {
+        radio.addEventListener("change", () => {
+          updateCurrentLineDisplay(false);
+          const modeLabels = {
+            off: "Progression tags off.",
+            all: "Progression tags shown on all lines.",
+            first: "Progression tags shown on first line of progression."
+          };
+          announce(modeLabels[radio.value] || "Progression tag setting updated.");
+        });
       });
 
       prevLineBtn.addEventListener("click", () => {
@@ -771,3 +916,5 @@ Watch the steady river start to flow`
   </script>
 </body>
 </html>
+```[span_4](start_span)[span_4](end_span)
+
